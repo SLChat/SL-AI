@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal AI Interface</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #374151; border-radius: 10px; }
+        .chat-gradient { background: linear-gradient(180deg, rgba(17,24,39,1) 0%, rgba(17,24,39,0.8) 100%); }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 h-screen overflow-hidden flex">
+
+    <aside id="sidebar" class="w-64 bg-gray-950 border-r border-gray-800 flex-col hidden md:flex">
+        <div class="p-4">
+            <button onclick="createNewChat()" class="w-full flex items-center justify-between p-3 border border-gray-700 rounded-lg hover:bg-gray-800 transition-all text-sm">
+                <span>New Chat</span>
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            </button>
+        </div>
+        <div id="history-list" class="flex-1 overflow-y-auto custom-scrollbar p-2 space-y-1">
+            </div>
+        <div class="p-4 border-t border-gray-800">
+            <button onclick="toggleModal('settings-modal')" class="w-full flex items-center gap-3 p-2 hover:bg-gray-800 rounded-md transition text-sm">
+                <i data-lucide="settings" class="w-4 h-4"></i> Settings
+            </button>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col relative">
+        <header class="h-14 border-b border-gray-800 flex items-center justify-between px-4 bg-gray-900/50 backdrop-blur-md">
+            <div class="flex items-center gap-3">
+                <button class="md:hidden" onclick="toggleSidebar()"><i data-lucide="menu"></i></button>
+                <span class="font-semibold text-gray-300" id="current-model-display">Gemini Clone</span>
+            </div>
+            <div class="flex items-center gap-4 text-xs text-gray-500">
+                <span id="status-indicator" class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> Ready</span>
+            </div>
+        </header>
+
+        <div id="chat-container" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 custom-scrollbar">
+            <div class="max-w-3xl mx-auto text-center mt-20 opacity-40">
+                <i data-lucide="bot" class="w-12 h-12 mx-auto mb-4"></i>
+                <h2 class="text-xl font-medium">How can I help you today?</h2>
+            </div>
+        </div>
+
+        <div class="p-4 bg-gradient-to-t from-gray-900 via-gray-900 to-transparent">
+            <div class="max-w-3xl mx-auto relative">
+                <textarea id="user-input" rows="1" 
+                    class="w-full bg-gray-800 border border-gray-700 rounded-xl py-4 pl-4 pr-12 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none overflow-hidden"
+                    placeholder="Message AI..." oninput="autoResize(this)"></textarea>
+                <button id="send-btn" onclick="handleSend()" class="absolute right-3 bottom-3 p-2 bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <p class="text-[10px] text-center text-gray-500 mt-2">Static Site Clone - Powered by OpenRouter</p>
+        </div>
+    </main>
+
+    <div id="settings-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-4">
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <h3 class="text-xl font-semibold mb-4">Settings</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">OpenRouter API Key</label>
+                    <input type="password" id="api-key" class="w-full bg-gray-800 border border-gray-700 rounded-lg p-2 focus:ring-2 focus:ring-blue-600 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">Model Name</label>
+                    <input type="text" id="model-name" placeholder="google/gemini-2.0-flash-001" class="w-full bg-gray-800 border border-gray-700 rounded-lg p-2 focus:ring-2 focus:ring-blue-600 outline-none">
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-3">
+                <button onclick="toggleModal('settings-modal')" class="px-4 py-2 text-gray-400 hover:text-white">Cancel</button>
+                <button onclick="saveSettings()" class="px-6 py-2 bg-blue-600 rounded-lg hover:bg-blue-500 font-medium transition">Save Configuration</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let chatHistory = JSON.parse(localStorage.getItem('ai_chats')) || [];
+        let currentChatId = null;
+
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        function toggleModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.toggle('hidden');
+            modal.classList.toggle('flex');
+            
+            if (id === 'settings-modal') {
+                document.getElementById('api-key').value = localStorage.getItem('or_api_key') || '';
+                document.getElementById('model-name').value = localStorage.getItem('or_model') || 'google/gemini-2.0-flash-001';
+            }
+        }
+
+        function saveSettings() {
+            localStorage.setItem('or_api_key', document.getElementById('api-key').value);
+            localStorage.setItem('or_model', document.getElementById('model-name').value || 'google/gemini-2.0-flash-001');
+            document.getElementById('current-model-display').innerText = localStorage.getItem('or_model').split('/').pop();
+            toggleModal('settings-modal');
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+        }
+
+        function createNewChat() {
+            currentChatId = Date.now();
+            const newChat = { id: currentChatId, title: 'New Conversation', messages: [] };
+            chatHistory.unshift(newChat);
+            updateHistoryUI();
+            renderMessages();
+        }
+
+        function updateHistoryUI() {
+            const list = document.getElementById('history-list');
+            list.innerHTML = chatHistory.map(chat => `
+                <button onclick="loadChat(${chat.id})" class="w-full text-left p-2 text-sm rounded-md truncate ${chat.id === currentChatId ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-900'}">
+                    ${chat.title}
+                </button>
+            `).join('');
+        }
+
+        function loadChat(id) {
+            currentChatId = id;
+            updateHistoryUI();
+            renderMessages();
+        }
+
+        async function handleSend() {
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            const apiKey = localStorage.getItem('or_api_key');
+            
+            if (!text) return;
+            if (!apiKey) {
+                alert("Please add your OpenRouter API Key in Settings.");
+                toggleModal('settings-modal');
+                return;
+            }
+
+            if (!currentChatId) createNewChat();
+
+            const chat = chatHistory.find(c => c.id === currentChatId);
+            chat.messages.push({ role: 'user', content: text });
+            if (chat.title === 'New Conversation') chat.title = text.substring(0, 25) + '...';
+            
+            input.value = '';
+            input.style.height = 'auto';
+            renderMessages();
+            saveToLocal();
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${apiKey}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        model: localStorage.getItem('or_model') || "google/gemini-2.0-flash-001",
+                        messages: chat.messages
+                    })
+                });
+
+                const data = await response.json();
+                const aiMessage = data.choices[0].message.content;
+                chat.messages.push({ role: 'assistant', content: aiMessage });
+                renderMessages();
+                saveToLocal();
+            } catch (err) {
+                console.error(err);
+                alert("Error calling API. Check console/settings.");
+            }
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('chat-container');
+            const chat = chatHistory.find(c => c.id === currentChatId);
+            
+            if (!chat || chat.messages.length === 0) {
+                container.innerHTML = `<div class="max-w-3xl mx-auto text-center mt-20 opacity-40">
+                    <i data-lucide="bot" class="w-12 h-12 mx-auto mb-4"></i>
+                    <h2 class="text-xl font-medium">Start a new conversation</h2>
+                </div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = chat.messages.map(m => `
+                <div class="flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}">
+                    <div class="max-w-2xl p-4 rounded-2xl ${m.role === 'user' ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-100'} shadow-sm">
+                        <p class="whitespace-pre-wrap text-sm leading-relaxed">${m.content}</p>
+                    </div>
+                </div>
+            `).join('');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function saveToLocal() {
+            localStorage.setItem('ai_chats', JSON.stringify(chatHistory));
+        }
+
+        // Handle Enter key
+        document.getElementById('user-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+            }
+        });
+
+        // Initialize app
+        updateHistoryUI();
+        if (localStorage.getItem('or_model')) {
+            document.getElementById('current-model-display').innerText = localStorage.getItem('or_model').split('/').pop();
+        }
+    </script>
+</body>
+  </html>
+  
